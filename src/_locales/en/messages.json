@@ -188,6 +188,9 @@
   "MSG_ZHCONVERT_CONCURRENCY": {
     "message": "Concurrent requests"
   },
+  "MSG_ZHCONVERT_BATCH_MAX_CHARS": {
+    "message": "Max characters per batch"
+  },
   "MSG_ZHCONVERT_LOG": {
     "message": "zhconvert connection log"
   },

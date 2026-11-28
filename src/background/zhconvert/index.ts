@@ -29,15 +29,33 @@ const logPorts = new Set<Runtime.Port>();
 interface PendingRequest {
   config: PrefZhconvert;
   target: LangType;
-  text: string;
+  charCount: number;
   execute: () => Promise<string | undefined>;
   resolve: (value: string | undefined) => void;
+}
+
+interface RequestPayload {
+  text: string;
+  charCount: number;
+  protectText?: string;
 }
 
 const pendingRequests: PendingRequest[] = [];
 
 const converterFor = (target: LangType, config: PrefZhconvert) =>
   target === LangType.s2t ? config.s2tConverter : config.t2sConverter;
+
+const createSafeToken = (texts: string[]): string => {
+  let code = 0xe001;
+  while (code <= 0xf8ff) {
+    const token = `\uE000${String.fromCharCode(code)}`;
+    if (texts.every(text => !text.includes(token))) {
+      return token;
+    }
+    code += 1;
+  }
+  return `\uE000_${Date.now()}_${Math.random().toString(36).slice(2)}_`;
+};
 
 const postLogMessage = (port: Runtime.Port, message: ZhconvertLogMessage) => {
   try {
@@ -57,11 +75,11 @@ const appendLog = (log: ZhconvertLog) => {
   broadcastLogMessage({ type: 'append', log });
 };
 
-const appendCooldownLog = (target: LangType, text: string) =>
+const appendCooldownLog = (target: LangType, charCount: number) =>
   appendLog({
     time: Date.now(),
     durationMs: 0,
-    charCount: Array.from(text).length,
+    charCount,
     target,
     status: 'cooldown',
     reason: i18n.getMessage('MSG_ZHCONVERT_LOG_COOLDOWN_REASON'),
@@ -84,24 +102,29 @@ export const mountZhconvertLogListener = () => {
   });
 };
 
-const request = async (target: LangType, text: string, config: PrefZhconvert): Promise<string> => {
+const request = async (target: LangType, payload: RequestPayload, config: PrefZhconvert): Promise<string> => {
   const time = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
   }, config.timeoutMs);
 
+  const params = new URLSearchParams({
+    apiKey: config.apiKey,
+    outputFormat: 'json',
+    prettify: 'false',
+    text: payload.text,
+    converter: converterFor(target, config),
+  });
+  if (payload.protectText) {
+    params.set('userProtectReplace', payload.protectText);
+  }
+
   try {
     const response = await fetch(config.apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: new URLSearchParams({
-        apiKey: config.apiKey,
-        outputFormat: 'json',
-        prettify: 'false',
-        text,
-        converter: converterFor(target, config),
-      }),
+      body: params,
       signal: controller.signal,
     });
 
@@ -115,7 +138,7 @@ const request = async (target: LangType, text: string, config: PrefZhconvert): P
     appendLog({
       time,
       durationMs: Date.now() - time,
-      charCount: Array.from(text).length,
+      charCount: payload.charCount,
       target,
       status: 'success',
     });
@@ -124,7 +147,7 @@ const request = async (target: LangType, text: string, config: PrefZhconvert): P
     appendLog({
       time,
       durationMs: Date.now() - time,
-      charCount: Array.from(text).length,
+      charCount: payload.charCount,
       target,
       status: 'failure',
       reason: error instanceof Error ? error.message : String(error),
@@ -142,8 +165,8 @@ const reportFailure = (config: PrefZhconvert) => {
     notificationUntil = cooldownUntil;
     void createNoti(i18n.getMessage('NT_ZHCONVERT_FAILED'), 3000, 'zhconvert-failed');
   }
-  pendingRequests.splice(0).forEach(({ target, text, resolve }) => {
-    appendCooldownLog(target, text);
+  pendingRequests.splice(0).forEach(({ target, charCount, resolve }) => {
+    appendCooldownLog(target, charCount);
     resolve(undefined);
   });
 };
@@ -152,7 +175,7 @@ const drainRequests = () => {
   while (pendingRequests.length > 0 && activeRequests < pendingRequests[0].config.concurrency) {
     const pending = pendingRequests.shift()!;
     if (Date.now() < cooldownUntil) {
-      appendCooldownLog(pending.target, pending.text);
+      appendCooldownLog(pending.target, pending.charCount);
       pending.resolve(undefined);
       continue;
     }
@@ -170,24 +193,28 @@ const drainRequests = () => {
 
 const enqueueRequest = (
   target: LangType,
-  text: string,
+  charCount: number,
   config: PrefZhconvert,
   execute: () => Promise<string | undefined>,
 ) =>
   new Promise<string | undefined>(resolve => {
-    pendingRequests.push({ config, target, text, execute, resolve });
+    pendingRequests.push({ config, target, charCount, execute, resolve });
     drainRequests();
   });
 
-const convertRequest = async (target: LangType, text: string, config: PrefZhconvert): Promise<string | undefined> => {
+const convertRequest = async (
+  target: LangType,
+  payload: RequestPayload,
+  config: PrefZhconvert,
+): Promise<string | undefined> => {
   for (let attempt = 0; attempt < config.tryCount; attempt += 1) {
     if (Date.now() < cooldownUntil) {
-      appendCooldownLog(target, text);
+      appendCooldownLog(target, payload.charCount);
       return undefined;
     }
 
     try {
-      return await request(target, text, config);
+      return await request(target, payload, config);
     } catch {
       // Retry immediately; the final failure falls back to the local converter.
     }
@@ -197,15 +224,116 @@ const convertRequest = async (target: LangType, text: string, config: PrefZhconv
   return undefined;
 };
 
+const sendPayload = (target: LangType, payload: RequestPayload, config: PrefZhconvert): Promise<string | undefined> => {
+  if (payload.text === '') return Promise.resolve(undefined);
+  if (Date.now() < cooldownUntil) {
+    appendCooldownLog(target, payload.charCount);
+    return Promise.resolve(undefined);
+  }
+  return enqueueRequest(target, payload.charCount, config, () => convertRequest(target, payload, config));
+};
+
 export const convertWithZhconvert = (
   target: LangType,
   text: string,
   config: PrefZhconvert,
 ): Promise<string | undefined> => {
   if (text === '') return Promise.resolve(undefined);
-  if (Date.now() < cooldownUntil) {
-    appendCooldownLog(target, text);
-    return Promise.resolve(undefined);
+  return sendPayload(target, { text, charCount: Array.from(text).length }, config);
+};
+
+const convertChunk = async (
+  target: LangType,
+  texts: string[],
+  charCount: number,
+  config: PrefZhconvert,
+): Promise<Array<string | undefined>> => {
+  if (texts.length === 1) {
+    const converted = await sendPayload(target, { text: texts[0], charCount }, config);
+    return [converted];
   }
-  return enqueueRequest(target, text, config, () => convertRequest(target, text, config));
+
+  const protectText = createSafeToken(texts);
+  const delimiter = `\n${protectText}\n`;
+  const converted = await sendPayload(target, { text: texts.join(delimiter), charCount, protectText }, config);
+  if (converted === undefined) {
+    return texts.map(() => undefined);
+  }
+
+  const parts = converted.split(delimiter);
+  if (parts.length !== texts.length) {
+    appendLog({
+      time: Date.now(),
+      durationMs: 0,
+      charCount,
+      target,
+      status: 'failure',
+      reason: 'Batch delimiter mismatch',
+    });
+    return texts.map(() => undefined);
+  }
+
+  return parts;
+};
+
+export const convertBatchWithZhconvert = async (
+  target: LangType,
+  texts: string[],
+  config: PrefZhconvert,
+): Promise<Array<string | undefined>> => {
+  const uniqueTexts: string[] = [];
+  const uniqueCharCounts: number[] = [];
+  const textToUniqueIndex = new Map<string, number>();
+  const itemIndices = texts.map(text => {
+    if (text === '') return -1;
+    const existing = textToUniqueIndex.get(text);
+    if (existing !== undefined) return existing;
+    const nextIndex = uniqueTexts.length;
+    uniqueTexts.push(text);
+    uniqueCharCounts.push(Array.from(text).length);
+    textToUniqueIndex.set(text, nextIndex);
+    return nextIndex;
+  });
+
+  if (uniqueTexts.length === 0) {
+    return texts.map(() => '');
+  }
+
+  if (Date.now() < cooldownUntil) {
+    const totalChars = uniqueCharCounts.reduce((sum, count) => sum + count, 0);
+    appendCooldownLog(target, totalChars);
+    return texts.map(text => (text === '' ? '' : undefined));
+  }
+
+  const chunks: number[][] = [];
+  let currentChunk: number[] = [];
+  let currentChars = 0;
+
+  uniqueTexts.forEach((_, idx) => {
+    const chars = uniqueCharCounts[idx];
+    if (currentChunk.length > 0 && currentChars + chars > config.batchMaxChars) {
+      chunks.push(currentChunk);
+      currentChunk = [];
+      currentChars = 0;
+    }
+    currentChunk.push(idx);
+    currentChars += chars;
+  });
+  if (currentChunk.length > 0) {
+    chunks.push(currentChunk);
+  }
+
+  const convertedUnique: Array<string | undefined> = new Array(uniqueTexts.length);
+  await Promise.all(
+    chunks.map(async chunkIndices => {
+      const chunkTexts = chunkIndices.map(idx => uniqueTexts[idx]);
+      const chunkChars = chunkIndices.reduce((sum, idx) => sum + uniqueCharCounts[idx], 0);
+      const results = await convertChunk(target, chunkTexts, chunkChars, config);
+      chunkIndices.forEach((uniqueIdx, pos) => {
+        convertedUnique[uniqueIdx] = results[pos];
+      });
+    }),
+  );
+
+  return itemIndices.map(uniqueIdx => (uniqueIdx === -1 ? '' : convertedUnique[uniqueIdx]));
 };

@@ -188,6 +188,9 @@
   "MSG_ZHCONVERT_CONCURRENCY": {
     "message": "併發請求數"
   },
+  "MSG_ZHCONVERT_BATCH_MAX_CHARS": {
+    "message": "單批最大字數"
+  },
   "MSG_ZHCONVERT_LOG": {
     "message": "zhconvert 連線日誌"
   },

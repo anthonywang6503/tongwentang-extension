@@ -33,6 +33,7 @@ export interface PrefZhconvert {
   timeoutMs: number;
   cooldownMs: number;
   concurrency: number;
+  batchMaxChars: number;
 }
 
 export interface PrefWord {

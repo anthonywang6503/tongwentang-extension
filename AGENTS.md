@@ -45,8 +45,8 @@ zhconvert 功能位於 `src/background/zhconvert/`，設定頁位於 `src/option
 - 網路轉換採網路優先；每次請求依 `tryCount` 嘗試，單次請求受 `timeoutMs` 限制。
 - 全部嘗試失敗後立即使用原有本機詞彙轉換，並以低干擾通知告知使用者。
 - 失敗後至 `cooldownMs` 到期前不發出新的網路請求；冷卻結束後才恢復嘗試。
-- 設定包含 `apiUrl`、`apiKey`、雙向 converter、`tryCount`、`timeoutMs` 與 `cooldownMs`，預設值與範圍必須和 schema、UI、文件一致。
-- `NodesText` 與一般 `Convert` 走 zhconvert failover 流程；剪貼簿轉換維持既有本機流程。
+- 設定包含 `apiUrl`、`apiKey`、雙向 converter、`tryCount`、`timeoutMs`、`cooldownMs`、`concurrency` 與 `batchMaxChars`，預設值與範圍必須和 schema、UI、文件一致。
+- `NodesText` 先將文字節點去重並依 `batchMaxChars` 分批合併後走 zhconvert failover 流程；一般 `Convert` 同樣走 zhconvert failover 流程；剪貼簿轉換維持既有本機流程。
 - API 請求使用 zhconvert `/convert` 規格，並保留產品頁面的 API 授權與商業使用提示。
 - 因 `apiUrl` 可自訂，`manifest.js` 的 `<all_urls>` host permission 是目前設計的一部分；若要縮小授權範圍，必須同步改變 API URL 契約與文件，不可只改 manifest。
 

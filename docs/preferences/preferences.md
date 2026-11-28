@@ -102,6 +102,8 @@ zhconvert Network Conversion Settings
   - Blocks new network requests after consecutive failures; the default is `30000 ms`.
 - Concurrent requests
   - The global limit for remote requests across all pages; configurable from `1` to `10`, with a default of `3`.
+- Max characters per batch
+  - Maximum combined characters per batch after deduplicating page text nodes; configurable from `500` to `100000`, with a default of `12000`.
 
 Failure handling
 

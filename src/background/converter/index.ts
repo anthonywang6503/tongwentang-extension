@@ -2,7 +2,7 @@ import { createConverterMap, type Converter } from 'tongwen-core';
 import { LangType, type DicObj, type SrcPack } from 'tongwen-core/dictionaries';
 import type { PrefWord } from '../../preference/types/v2';
 import { bgGetPref } from '../state/storage';
-import { convertWithZhconvert } from '../zhconvert';
+import { convertBatchWithZhconvert, convertWithZhconvert } from '../zhconvert';
 
 const getDict = async (dir: LangType, type: 'char' | 'phrase') => {
   return fetch(`dictionaries/${dir}-${type}.min.json`).then(async r => r.json() as Promise<DicObj>);
@@ -36,4 +36,21 @@ export const convertPhrase = async (target: LangType, text: string, word: PrefWo
   }
 
   return getConverter().then(converter => converter.phrase(target, text));
+};
+
+export const convertPhrases = async (target: LangType, texts: string[], word: PrefWord): Promise<string[]> => {
+  if (texts.length === 0) return [];
+
+  if (word.default[target].zhconvert) {
+    const converted = await convertBatchWithZhconvert(target, texts, word.zhconvert);
+    if (converted.every((item): item is string => item !== undefined)) {
+      return converted;
+    }
+
+    const localConverter = await getConverter();
+    return converted.map((item, idx) => item ?? localConverter.phrase(target, texts[idx]));
+  }
+
+  const localConverter = await getConverter();
+  return texts.map(text => localConverter.phrase(target, text));
 };

@@ -4,7 +4,7 @@ import type { BgReqAction } from '../../service/runtime/background';
 import { handleBgReqAction } from '../../service/runtime/background';
 import { detectLanguage } from '../../service/tabs/detect-language';
 import { convertClipboard } from '../clipboard';
-import { convertPhrase } from '../converter';
+import { convertPhrase, convertPhrases } from '../converter';
 import { bgLog } from '../logger';
 import { bgGetPref } from '../state/storage';
 import { getTargetByAutoConvert } from './handle-get-auto-convert';
@@ -30,9 +30,7 @@ export function mountRuntimeListener() {
         case 'DetectLang':
           return handleBgReqAction(action, detectLanguage(sender.tab!.id));
         case 'NodesText':
-          return Promise.all(
-            action.payload.texts.map(text => convertPhrase(action.payload.target, text, pref.word)),
-          ).then(texts => handleBgReqAction(action, texts));
+          return handleBgReqAction(action, convertPhrases(action.payload.target, action.payload.texts, pref.word));
         case 'Convert':
           return convertPhrase(action.payload.target, action.payload.text, pref.word).then(text =>
             handleBgReqAction(action, text),
