@@ -122,6 +122,15 @@
   "MSG_URL_REGEX": {
     "message": "URL or RegExp"
   },
+  "MSG_FILTER_PATTERN_HINT": {
+    "message": "Enter a domain (e.g. example.com), URL (* wildcard supported), or /RegExp/"
+  },
+  "MSG_FILTER_PATTERN_INVALID": {
+    "message": "Invalid format. Enter a valid domain (e.g. example.com), URL, or /RegExp/"
+  },
+  "MSG_FILTER_REGEX_INVALID": {
+    "message": "Invalid regular expression. Wrap with / and check syntax (e.g. /\\.cn\\//i)"
+  },
   "MSG_ADD": {
     "message": "Add"
   },

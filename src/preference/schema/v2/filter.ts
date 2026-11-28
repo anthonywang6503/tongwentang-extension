@@ -1,15 +1,15 @@
-import type { Control} from 'data-fixer';
+import type { Control } from 'data-fixer';
 import { actrl, dctrl, vctrl } from 'data-fixer';
 import { z } from 'zod';
 import { getRandomId } from '../../../utilities';
-import { DOMAIN_PATTERN, REGEXP_PATTERN } from '../../filter-rule';
+import { isFilterPatternValid } from '../../filter-rule';
 import type { FilterTarget, PrefFilter, PrefFilterRule, RegExpMaybe } from '../../types/v2';
 import { isBoolean } from '../controllers';
 import { vldFn } from '../validator';
 
 const filterRuleSchema: Control<PrefFilterRule> = dctrl({
   id: vctrl(vldFn(z.string().min(10)), getRandomId),
-  pattern: vctrl(vldFn(z.union([z.string().regex(DOMAIN_PATTERN), z.string().regex(REGEXP_PATTERN)])), ''),
+  pattern: vctrl(vldFn(z.string().refine(isFilterPatternValid)), ''),
   target: vctrl<FilterTarget>(vldFn(z.enum(['disabled', 's2t', 't2s'])), 'disabled'),
   regexp: vctrl<RegExpMaybe>(vldFn(z.literal(null).optional()), null),
 });

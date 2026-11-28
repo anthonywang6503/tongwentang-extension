@@ -1,8 +1,8 @@
 import type { Reducer } from 'react';
-import { useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getDefaultPref } from '../../../preference/default';
-import type { PrefFilterRule } from '../../../preference/types/v2';
-import { getStorage } from '../../../service/storage/storage';
+import type { PrefFilter, PrefFilterRule } from '../../../preference/types/v2';
+import { getStorage, listenStorage, setStorage } from '../../../service/storage/storage';
 
 export type UseFilterRuleAction =
   | { type: 'DELETE'; payload: PrefFilterRule }
@@ -10,12 +10,19 @@ export type UseFilterRuleAction =
   | { type: 'UP' | 'DOWN'; payload: number }
   | { type: 'RESET'; payload: PrefFilterRule[] };
 
-const reducer: Reducer<PrefFilterRule[], UseFilterRuleAction> = (rules, action) => {
+export const applyFilterRuleAction: Reducer<PrefFilterRule[], UseFilterRuleAction> = (rules, action) => {
   switch (action.type) {
-    case 'ADD':
-      return [action.payload, ...rules];
-    case 'UPDATE':
-      return Object.assign([...rules], { [rules.findIndex(r => r.id === action.payload.id)]: action.payload });
+    case 'ADD': {
+      const cleanRule = { ...action.payload, regexp: null };
+      const existingIndex = rules.findIndex(r => r.pattern === cleanRule.pattern);
+      return existingIndex === -1
+        ? [cleanRule, ...rules]
+        : Object.assign([...rules], { [existingIndex]: { ...cleanRule, id: rules[existingIndex].id } });
+    }
+    case 'UPDATE': {
+      const cleanRule = { ...action.payload, regexp: null };
+      return Object.assign([...rules], { [rules.findIndex(r => r.id === cleanRule.id)]: cleanRule });
+    }
     case 'DELETE':
       return rules.filter(r => r.id !== action.payload.id);
     case 'UP':
@@ -33,21 +40,48 @@ const reducer: Reducer<PrefFilterRule[], UseFilterRuleAction> = (rules, action) 
   }
 };
 
-const useFilterRules = (org: PrefFilterRule[]) => {
-  const [rules, setRules] = useReducer(reducer, org);
-
-  return { rules, setRules };
-};
+const sanitizeRules = (rules: PrefFilterRule[]): PrefFilterRule[] => rules.map(rule => ({ ...rule, regexp: null }));
 
 export const useFilter = () => {
-  const [enabled, setEnable] = useState(getDefaultPref().filter.enabled);
-  const { rules, setRules } = useFilterRules(getDefaultPref().filter.rules);
+  const [filter, setFilter] = useState<PrefFilter>(getDefaultPref().filter);
 
   useEffect(() => {
-    getStorage('filter').then(
-      ({ filter: { enabled, rules } }) => (setEnable(enabled), setRules({ type: 'RESET', payload: rules })),
+    void getStorage('filter').then(({ filter: stored }) => {
+      setFilter(stored);
+    });
+    return listenStorage(
+      ({ filter: change }) => {
+        if (change?.newValue) {
+          setFilter(change.newValue as PrefFilter);
+        }
+      },
+      { keys: ['filter'], areaName: ['local'] },
     );
   }, []);
 
-  return { enabled, setEnable, rules, setRules };
+  const setEnable = useCallback((enabled: boolean) => {
+    setFilter(prev => {
+      const next = { enabled, rules: sanitizeRules(prev.rules) };
+      void setStorage({ filter: next });
+      return next;
+    });
+  }, []);
+
+  const setRules = useCallback((action: UseFilterRuleAction) => {
+    setFilter(prev => {
+      const nextRules = sanitizeRules(applyFilterRuleAction(prev.rules, action));
+      const next = { enabled: prev.enabled, rules: nextRules };
+      if (action.type !== 'RESET') {
+        void setStorage({ filter: next });
+      }
+      return next;
+    });
+  }, []);
+
+  const saveFilter = useCallback(
+    async () => setStorage({ filter: { enabled: filter.enabled, rules: sanitizeRules(filter.rules) } }),
+    [filter],
+  );
+
+  return { enabled: filter.enabled, setEnable, rules: filter.rules, setRules, saveFilter };
 };

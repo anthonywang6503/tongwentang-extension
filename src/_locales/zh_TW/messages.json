@@ -122,6 +122,15 @@
   "MSG_URL_REGEX": {
     "message": "網址或正規表示"
   },
+  "MSG_FILTER_PATTERN_HINT": {
+    "message": "可輸入網域（如 example.com）、完整網址（支援 * 萬用字元）或 /正規表示式/"
+  },
+  "MSG_FILTER_PATTERN_INVALID": {
+    "message": "格式無效，請輸入有效網域（如 example.com）、完整網址或 /正規表示式/"
+  },
+  "MSG_FILTER_REGEX_INVALID": {
+    "message": "正規表示式無效，請以 / 包夾並確認語法正確（如 /\\.cn\\//i）"
+  },
   "MSG_ADD": {
     "message": "加入"
   },

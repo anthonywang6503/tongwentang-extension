@@ -18,7 +18,14 @@ export const Button: FC<{
   const style = fullWidth ? { width: '100%' } : {};
 
   return (
-    <button className={className} style={style} onClick={handleClick} data-tooltip={tooltip}>
+    <button
+      type="button"
+      className={className}
+      style={style}
+      disabled={disabled}
+      onClick={handleClick}
+      data-tooltip={tooltip}
+    >
       {children}
     </button>
   );

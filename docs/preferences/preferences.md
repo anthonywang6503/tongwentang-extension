@@ -66,13 +66,12 @@ Add
 
 Save
 
-- In order to persist all changes made, manually click "Save" button is required.
+- Adding, editing, removing, reordering rules, or toggling the switch saves changes automatically; you can also click "Save" manually.
 
 Domain Rule
 
-- Domain Rule can be plain text or regular expression.
-- Plain text mean any url that contain this text will trigger convert action.
-- Regular expression mean `regexp.test` function call with URL must return `true` in order to trigger convert action.
+- Supports domain names (e.g. `example.com`), URLs or domain paths (e.g. `https://example.com/news` or `example.com/news/*`, with `*` wildcards), and `/.../` regular expressions (e.g. `/\.cn\//i`).
+- Host-only rules match the page host (including subdomains); URLs with a protocol or path and regular expressions match the full page URL.
 
 ## Word
 

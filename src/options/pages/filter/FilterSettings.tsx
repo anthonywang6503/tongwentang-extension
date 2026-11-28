@@ -1,10 +1,9 @@
-import type { ChangeEventHandler, FC} from 'react';
+import type { ChangeEventHandler, FC } from 'react';
 import { Fragment, useCallback, useState } from 'react';
 import { createFilterRule } from '../../../preference/filter-rule';
 import type { PrefFilterRule } from '../../../preference/types/v2';
 import { i18n } from '../../../service/i18n/i18n';
 import { createNoti } from '../../../service/notification/create-noti';
-import { setStorage } from '../../../service/storage/storage';
 import { Button, Checkbox, Modal } from '../../components';
 import { useFilter } from '../../hooks/filter';
 import { useToggle } from '../../hooks/state/use-toggle';
@@ -12,10 +11,12 @@ import { FilterRuleEditor } from './FilterRuleEditor';
 import { FilterRules } from './FilterRules';
 
 export const FilterSettings: FC = () => {
-  const { enabled, setEnable, rules, setRules } = useFilter();
+  const { enabled, setEnable, rules, setRules, saveFilter } = useFilter();
 
   const handleEnabledChange: ChangeEventHandler<HTMLInputElement> = useCallback(
-    e => { setEnable(e.currentTarget.checked); },
+    e => {
+      setEnable(e.currentTarget.checked);
+    },
     [setEnable],
   );
 
@@ -41,15 +42,16 @@ export const FilterSettings: FC = () => {
 
   const handleSubmit = useCallback(
     (rule: PrefFilterRule) => {
-      !toEdit.isAdd ? setRules({ type: 'UPDATE', payload: rule }) : setRules({ type: 'ADD', payload: rule });
+      setRules({ type: toEdit.isAdd ? 'ADD' : 'UPDATE', payload: rule });
       off();
+      void createNoti(i18n.getMessage('MSG_UPDATE_COMPLETED'));
     },
-    [toEdit, setRules],
+    [toEdit, setRules, off],
   );
 
   const save = useCallback(
-    async () => setStorage({ filter: { enabled, rules } }).then(async () => createNoti(i18n.getMessage('MSG_UPDATE_COMPLETED'))),
-    [enabled, rules],
+    async () => saveFilter().then(async () => createNoti(i18n.getMessage('MSG_UPDATE_COMPLETED'))),
+    [saveFilter],
   );
 
   return (
@@ -83,8 +85,8 @@ export const FilterSettings: FC = () => {
         </div>
       </div>
 
-      <Modal isActive={isModal} onOk={on} onCancel={off}>
-        <FilterRuleEditor value={toEdit.rule} onSubmit={handleSubmit} onCancel={off} />
+      <Modal isActive={isModal} head={i18n.getMessage(toEdit.isAdd ? 'MSG_ADD' : 'MSG_EDIT')} onCancel={off}>
+        <FilterRuleEditor isActive={isModal} value={toEdit.rule} onSubmit={handleSubmit} onCancel={off} />
       </Modal>
     </Fragment>
   );
